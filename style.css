@@ -1,0 +1,60 @@
+:root {
+  --vert: #1f7a4d; --vert-clair: #e6f3ec; --fond: #f5f5f2; --carte: #fff;
+  --texte: #1d1d1b; --gris: #6b6b66; --bord: #deded8; --rouge: #b3261e;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--texte); background: var(--fond);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fond: #151513; --carte: #22221f; --texte: #ecece6; --gris: #a3a39b; --bord: #3a3a35; --vert-clair: #1d3a2b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom)); background: var(--fond); }
+header { padding: 14px 16px 4px; }
+h1 { margin: 0; font-size: 22px; color: var(--vert); }
+h2 { margin: 0 0 8px; font-size: 18px; }
+h3 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); }
+main { max-width: 720px; margin: 0 auto; padding: 8px 12px; }
+.card { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+label { display: block; font-size: 14px; color: var(--gris); margin: 10px 0 4px; }
+input, textarea, select, button { font: inherit; font-size: 16px; color: var(--texte); }
+input[type=text], input[type=url], input[type=password], input:not([type]), textarea, select {
+  width: 100%; padding: 10px; border: 1px solid var(--bord); border-radius: 10px; background: var(--fond);
+}
+textarea { resize: vertical; }
+button { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--bord); background: var(--carte); cursor: pointer; }
+button:disabled { opacity: .5; }
+button.primary { background: var(--vert); color: #fff; border-color: var(--vert); font-weight: 600; }
+button.danger { color: var(--rouge); border-color: var(--rouge); }
+button.icon { padding: 6px 10px; border: none; background: none; font-size: 18px; }
+button.wide { width: 100%; margin-bottom: 20px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+.row.space { justify-content: space-between; margin-top: 0; }
+.hint { font-size: 13px; color: var(--gris); margin: 8px 0 0; }
+.warn { font-size: 14px; color: var(--rouge); }
+code { font-size: 12px; word-break: break-all; }
+.check { display: flex; gap: 10px; align-items: center; margin: 0; color: var(--texte); font-size: 16px; }
+.check input { width: 22px; height: 22px; flex: none; accent-color: var(--vert); }
+.grow { flex: 1; min-width: 0; }
+ul.recipes, ul.pick { list-style: none; margin: 0; padding: 0; }
+ul.recipes li { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--bord); }
+ul.recipes small { color: var(--gris); }
+ul.pick li button { width: 100%; text-align: left; margin-top: 6px; }
+.ing { display: grid; grid-template-columns: 64px 96px 1fr auto; gap: 6px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--bord); }
+.ing .r { grid-column: 1 / 4; font-size: 14px; padding: 6px; }
+.ing input, .ing select { padding: 8px; }
+.list .item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--bord); }
+.list .item .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.list .item small { color: var(--gris); font-size: 13px; }
+.list .item.have .txt, .list .item.done .txt { opacity: .45; text-decoration: line-through; }
+.have-toggle { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 14px; white-space: nowrap; }
+.have-toggle input { width: 20px; height: 20px; accent-color: var(--vert); }
+.tag { font-size: 12px; background: var(--vert-clair); color: var(--vert); padding: 2px 8px; border-radius: 99px; }
+nav.tabs {
+  position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--carte);
+  border-top: 1px solid var(--bord); padding-bottom: env(safe-area-inset-bottom);
+}
+nav.tabs button { flex: 1; border: none; border-radius: 0; background: none; padding: 8px 0 10px; font-size: 12px; color: var(--gris); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+nav.tabs button span { font-size: 20px; }
+nav.tabs button.active { color: var(--vert); font-weight: 600; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 90vw; z-index: 10; }
+a { color: var(--vert); }
