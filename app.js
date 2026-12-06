@@ -11,7 +11,7 @@ const DEFAULT_STATE = {
   staples: ["sel", "poivre", "huile d'olive", "huile", "eau"],
   products: {},             // clé ingrédient -> terme de recherche Leclerc mémorisé
   driveDone: {},            // clé ingrédient -> true (ajouté au panier)
-  settings: { geminiKey: "", geminiModel: "", msClientId: "", todoListId: "", todoListName: "", leclercUrl: "", showNums: false },
+  settings: { geminiKey: "", geminiModel: "", msClientId: "", todoListId: "", todoListName: "", leclercUrl: "", showNums: false, shortcutName: "Courses To Do" },
   ms: null,                 // jetons Microsoft
 };
 
@@ -239,7 +239,8 @@ function renderList() {
     </section>
     <section class="card">
       <div class="row">
-        <button class="primary" id="btn-todo">📤 Envoyer dans To Do</button>
+        <button class="primary" id="btn-shortcut">📲 Envoyer dans To Do (Raccourcis)</button>
+        <button id="btn-todo">Envoyer via compte Microsoft</button>
         <button id="btn-copy">Copier la liste</button>
       </div>
       <div class="row">
@@ -258,6 +259,12 @@ function renderList() {
     try { await navigator.clipboard.writeText(text); toast("Liste copiée"); } catch { prompt("Copiez la liste :", text); }
   });
   $view.querySelector("#btn-todo")?.addEventListener("click", sendToTodo);
+  $view.querySelector("#btn-shortcut")?.addEventListener("click", () => {
+    const text = toBuy().map(labelFor).join("\n");
+    if (!text) return toast("Rien à envoyer.");
+    const name = state.settings.shortcutName || "Courses To Do";
+    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(text)}`;
+  });
 }
 
 // ---------- Onglet Drive ----------
@@ -325,7 +332,14 @@ function renderSettings() {
     </section>
 
     <section class="card">
-      <h2>Microsoft To Do</h2>
+      <h2>To Do via Raccourcis (iPhone)</h2>
+      <label>Nom du raccourci</label>
+      <input id="st-shortcut" value="${esc(s.shortcutName)}">
+      <p class="hint">Le raccourci reçoit la liste (un article par ligne) et ajoute chaque ligne à votre liste To Do.</p>
+    </section>
+
+    <section class="card">
+      <h2>Microsoft To Do (compte développeur, facultatif)</h2>
       <label>Identifiant d'application Microsoft (client ID)</label>
       <input id="st-msid" value="${esc(s.msClientId)}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
       <p class="hint">Adresse de retour à déclarer chez Microsoft (type « Application monopage ») :<br><code>${esc(redirectUri())}</code></p>
@@ -367,6 +381,7 @@ function renderSettings() {
     s.msClientId = $view.querySelector("#st-msid").value.trim();
     s.leclercUrl = $view.querySelector("#st-leclerc").value.trim();
     s.showNums = $view.querySelector("#st-nums").checked;
+    s.shortcutName = $view.querySelector("#st-shortcut").value.trim() || "Courses To Do";
     state.staples = $view.querySelector("#st-staples").value.split(",").map(x => x.trim()).filter(Boolean);
     save();
   };
