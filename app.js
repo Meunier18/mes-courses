@@ -11,8 +11,7 @@ const DEFAULT_STATE = {
   staples: ["sel", "poivre", "huile d'olive", "huile", "eau"],
   products: {},             // clé ingrédient -> terme de recherche Leclerc mémorisé
   driveDone: {},            // clé ingrédient -> true (ajouté au panier)
-  settings: { geminiKey: "", geminiModel: "", msClientId: "", todoListId: "", todoListName: "", leclercUrl: "", showNums: false, shortcutName: "Courses To Do" },
-  ms: null,                 // jetons Microsoft
+  settings: { geminiKey: "", geminiModel: "", leclercUrl: "", showNums: false },
 };
 
 let state = load();
@@ -61,7 +60,7 @@ function labelFor(item) {
 
 function render() {
   if (editing) return renderEditor();
-  ({ recettes: renderRecipes, liste: renderList, drive: renderDrive, reglages: renderSettings })[currentTab]();
+  ({ recettes: renderRecipes, liste: renderList, courses: renderCourses, reglages: renderSettings })[currentTab]();
 }
 
 // ---------- Onglet Recettes ----------
@@ -239,14 +238,13 @@ function renderList() {
     </section>
     <section class="card">
       <div class="row">
-        <button class="primary" id="btn-shortcut">📲 Envoyer dans To Do (Raccourcis)</button>
-        <button id="btn-todo">Envoyer via compte Microsoft</button>
-        <button id="btn-copy">Copier la liste</button>
+        <button class="primary" id="btn-go-courses">🛒 Faire les courses →</button>
+        <button id="btn-share">Partager la liste</button>
       </div>
       <div class="row">
         <button id="btn-reset-pantry">Remettre le placard à zéro</button>
       </div>
-      <p class="hint" id="todo-status">${state.settings.todoListName ? `Liste To Do : « ${esc(state.settings.todoListName)} »` : "Choisissez la liste To Do dans Réglages."}</p>
+      <p class="hint">« Partager » envoie la liste en texte (Messages, WhatsApp…), par exemple à votre conjoint.</p>
     </section>` : ""}`;
 
   $view.querySelectorAll("[data-have]").forEach(cb => cb.addEventListener("change", () => {
@@ -254,31 +252,22 @@ function renderList() {
     save(); render();
   }));
   $view.querySelector("#btn-reset-pantry")?.addEventListener("click", () => { state.pantry = {}; save(); render(); });
-  $view.querySelector("#btn-copy")?.addEventListener("click", async () => {
-    const text = toBuy().map(i => "• " + labelFor(i)).join("\n");
-    try { await navigator.clipboard.writeText(text); toast("Liste copiée"); } catch { prompt("Copiez la liste :", text); }
-  });
-  $view.querySelector("#btn-todo")?.addEventListener("click", sendToTodo);
-  $view.querySelector("#btn-shortcut")?.addEventListener("click", () => {
-    const text = toBuy().map(labelFor).join("\n");
-    if (!text) return toast("Rien à envoyer.");
-    const name = state.settings.shortcutName || "Courses To Do";
-    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(text)}`;
-  });
+  $view.querySelector("#btn-go-courses")?.addEventListener("click", () => setTab("courses"));
+  $view.querySelector("#btn-share")?.addEventListener("click", shareList);
 }
 
-// ---------- Onglet Drive ----------
-function renderDrive() {
+// ---------- Onglet Courses ----------
+function renderCourses() {
   const items = toBuy();
   const done = items.filter(i => state.driveDone[i.key]).length;
   let lastRayon = null;
   $view.innerHTML = `
     <section class="card">
-      <h2>Mode Leclerc Drive</h2>
-      <p class="hint">${done}/${items.length} dans le panier. Touchez 🔍 pour chercher l'article sur votre drive, puis cochez-le.
-      ✎ mémorise le produit précis à chercher la prochaine fois.</p>
-      ${state.settings.leclercUrl ? "" : `<p class="warn">Réglez d'abord l'adresse de recherche de votre drive dans Réglages.</p>`}
-      ${items.length ? `<button id="btn-drive-reset">Tout décocher</button>` : ""}
+      <h2>Liste de courses</h2>
+      <p class="hint">${done}/${items.length} pris. Cochez au fur et à mesure.
+      Sur le Leclerc Drive : 🔍 cherche l'article, ✎ mémorise le produit précis pour la prochaine fois.</p>
+      ${state.settings.leclercUrl ? "" : `<p class="hint">Pour activer 🔍, réglez l'adresse de recherche de votre drive dans Réglages.</p>`}
+      ${items.length ? `<div class="row"><button id="btn-share2">Partager</button><button id="btn-drive-reset">Tout décocher</button></div>` : ""}
     </section>
     ${items.length ? `<section class="card list">
       ${items.map(i => {
@@ -312,13 +301,13 @@ function renderDrive() {
     if (v.trim()) state.products[i.key] = v.trim(); else delete state.products[i.key];
     save(); render();
   }));
+  $view.querySelector("#btn-share2")?.addEventListener("click", shareList);
   $view.querySelector("#btn-drive-reset")?.addEventListener("click", () => { state.driveDone = {}; save(); render(); });
 }
 
 // ---------- Onglet Réglages ----------
 function renderSettings() {
   const s = state.settings;
-  const connected = !!(state.ms && state.ms.refresh_token);
   $view.innerHTML = `
     <section class="card">
       <h2>Lecture des recettes (Gemini)</h2>
@@ -329,26 +318,6 @@ function renderSettings() {
       <input id="st-gmodel" value="${esc(s.geminiModel)}" placeholder="choisi automatiquement">
       <div class="row"><button id="st-gtest">Tester la clé</button></div>
       <p class="hint" id="st-gstatus"></p>
-    </section>
-
-    <section class="card">
-      <h2>To Do via Raccourcis (iPhone)</h2>
-      <label>Nom du raccourci</label>
-      <input id="st-shortcut" value="${esc(s.shortcutName)}">
-      <p class="hint">Le raccourci reçoit la liste (un article par ligne) et ajoute chaque ligne à votre liste To Do.</p>
-    </section>
-
-    <section class="card">
-      <h2>Microsoft To Do (compte développeur, facultatif)</h2>
-      <label>Identifiant d'application Microsoft (client ID)</label>
-      <input id="st-msid" value="${esc(s.msClientId)}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
-      <p class="hint">Adresse de retour à déclarer chez Microsoft (type « Application monopage ») :<br><code>${esc(redirectUri())}</code></p>
-      <div class="row">
-        ${connected ? `<button id="st-mslists">Choisir la liste</button><button id="st-mslogout">Se déconnecter</button>` : `<button class="primary" id="st-mslogin">Se connecter à Microsoft</button>`}
-      </div>
-      <div id="st-lists"></div>
-      <p class="hint">${s.todoListName ? `Liste choisie : « ${esc(s.todoListName)} »` : "Aucune liste choisie."}</p>
-      <label class="check"><input type="checkbox" id="st-nums" ${s.showNums ? "checked" : ""}> <span>Dans To Do, indiquer les numéros de recette (#3, #7) au lieu des noms</span></label>
     </section>
 
     <section class="card">
@@ -378,10 +347,7 @@ function renderSettings() {
   const persist = () => {
     s.geminiKey = $view.querySelector("#st-gkey").value.trim();
     s.geminiModel = $view.querySelector("#st-gmodel").value.trim();
-    s.msClientId = $view.querySelector("#st-msid").value.trim();
     s.leclercUrl = $view.querySelector("#st-leclerc").value.trim();
-    s.showNums = $view.querySelector("#st-nums").checked;
-    s.shortcutName = $view.querySelector("#st-shortcut").value.trim() || "Courses To Do";
     state.staples = $view.querySelector("#st-staples").value.split(",").map(x => x.trim()).filter(Boolean);
     save();
   };
@@ -393,22 +359,8 @@ function renderSettings() {
     try { const m = await pickModel(true); st.textContent = `✅ Clé valide. Modèle utilisé : ${m}`; render(); }
     catch (e) { st.textContent = "❌ " + e.message; }
   });
-  $view.querySelector("#st-mslogin")?.addEventListener("click", () => { persist(); msLogin(); });
-  $view.querySelector("#st-mslogout")?.addEventListener("click", () => { state.ms = null; save(); render(); });
-  $view.querySelector("#st-mslists")?.addEventListener("click", async () => {
-    persist();
-    const box = $view.querySelector("#st-lists");
-    box.innerHTML = `<p class="hint">Chargement…</p>`;
-    try {
-      const lists = await graph("GET", "/me/todo/lists?$top=100").then(r => r.value);
-      box.innerHTML = `<ul class="pick">${lists.map(l => `<li><button data-list="${esc(l.id)}" data-name="${esc(l.displayName)}">${esc(l.displayName)}${l.isShared ? " 👥" : ""}</button></li>`).join("")}</ul>`;
-      box.querySelectorAll("[data-list]").forEach(b => b.addEventListener("click", () => {
-        s.todoListId = b.dataset.list; s.todoListName = b.dataset.name; save(); toast("Liste choisie"); render();
-      }));
-    } catch (e) { box.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
-  });
   $view.querySelector("#st-export").addEventListener("click", () => {
-    const data = { ...state, ms: null, settings: { ...state.settings, geminiKey: "" } };
+    const data = { ...state, settings: { ...state.settings, geminiKey: "" } };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -423,7 +375,7 @@ function renderSettings() {
       if (!Array.isArray(data.recipes)) throw new Error("Fichier non reconnu");
       if (!confirm(`Remplacer vos données par ce fichier (${data.recipes.length} recettes) ?`)) return;
       const keep = { geminiKey: state.settings.geminiKey };
-      state = { ...structuredClone(DEFAULT_STATE), ...data, ms: state.ms, settings: { ...DEFAULT_STATE.settings, ...data.settings, ...keep } };
+      state = { ...structuredClone(DEFAULT_STATE), ...data, settings: { ...DEFAULT_STATE.settings, ...data.settings, ...keep } };
       save(); toast("Données importées"); render();
     } catch (e) { toast("Import impossible : " + e.message); }
   });
@@ -544,106 +496,19 @@ async function extractRecipe({ text, file, onStatus }) {
   return L.parseModelJson(out);
 }
 
-// ---------- Microsoft (connexion OAuth PKCE + Graph) ----------
-const MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0";
-const MS_SCOPES = "Tasks.ReadWrite offline_access";
-
-function redirectUri() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
-function b64url(bytes) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
-
-async function msLogin() {
-  if (!state.settings.msClientId) return toast("Renseignez d'abord l'identifiant d'application Microsoft.");
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
-  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-  // Le vérificateur voyage aussi dans « state » : sur iPhone, le retour peut arriver dans un autre contexte de stockage.
-  const st = b64url(new TextEncoder().encode(JSON.stringify({ v: verifier, c: state.settings.msClientId })));
-  localStorage.setItem("ms-pkce", verifier);
-  const p = new URLSearchParams({
-    client_id: state.settings.msClientId, response_type: "code", redirect_uri: redirectUri(),
-    scope: MS_SCOPES, code_challenge: challenge, code_challenge_method: "S256", state: st, prompt: "select_account",
-  });
-  location.href = `${MS_AUTH}/authorize?${p}`;
-}
-
-async function msHandleRedirect() {
-  const q = new URLSearchParams(location.search);
-  if (!q.has("code") && !q.has("error")) return;
-  history.replaceState(null, "", redirectUri());
-  if (q.has("error")) { toast("Connexion Microsoft refusée : " + (q.get("error_description") || q.get("error")), 6000); return; }
-  try {
-    const st = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(q.get("state").replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))));
-    if (!state.settings.msClientId) state.settings.msClientId = st.c;
-    await msToken({ grant_type: "authorization_code", code: q.get("code"), code_verifier: st.v || localStorage.getItem("ms-pkce") });
-    toast("Connecté à Microsoft ✅");
-    currentTab = "reglages";
-  } catch (e) { toast("Connexion Microsoft impossible : " + e.message, 6000); }
-}
-
-async function msToken(params) {
-  const res = await fetch(`${MS_AUTH}/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: state.settings.msClientId, redirect_uri: redirectUri(), scope: MS_SCOPES, ...params }),
-  });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error_description?.split("\r\n")[0] || body.error || res.status);
-  state.ms = { access_token: body.access_token, refresh_token: body.refresh_token || state.ms?.refresh_token, expires_at: Date.now() + (body.expires_in - 60) * 1000 };
-  save();
-}
-
-async function msAccessToken() {
-  if (!state.ms?.refresh_token) throw new Error("Connectez-vous à Microsoft dans Réglages.");
-  if (Date.now() > state.ms.expires_at) {
-    try { await msToken({ grant_type: "refresh_token", refresh_token: state.ms.refresh_token }); }
-    catch (e) { state.ms = null; save(); throw new Error("Session Microsoft expirée : reconnectez-vous dans Réglages."); }
+// ---------- Partage ----------
+async function shareList() {
+  const items = toBuy().filter(i => !state.driveDone[i.key]);
+  if (!items.length) return toast("Rien à partager.");
+  const text = "Courses :\n" + items.map(i => "• " + labelFor(i)).join("\n");
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; }
   }
-  return state.ms.access_token;
-}
-
-async function graph(method, path, body) {
-  const token = await msAccessToken();
-  const res = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
-    method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error?.message || `Erreur Microsoft ${res.status}`);
-  return data;
-}
-
-async function sendToTodo() {
-  const status = $view.querySelector("#todo-status");
-  const listId = state.settings.todoListId;
-  if (!listId) { toast("Choisissez la liste To Do dans Réglages."); return setTab("reglages"); }
-  const items = toBuy();
-  if (!items.length) return toast("Rien à envoyer.");
-  if (!confirm(`Ajouter ${items.length} article(s) à la liste To Do « ${state.settings.todoListName} » ?`)) return;
-  try {
-    let sent = 0;
-    for (let i = 0; i < items.length; i += 20) {
-      const chunk = items.slice(i, i + 20);
-      const res = await graph("POST", "/$batch", {
-        requests: chunk.map((it, k) => ({
-          id: String(k + 1), method: "POST", url: `/me/todo/lists/${listId}/tasks`,
-          headers: { "Content-Type": "application/json" },
-          body: { title: labelFor(it), body: { contentType: "text", content: `Rayon : ${it.rayon}\nRecettes : ${it.recettes.map((n, j) => `#${it.recettesNums[j]} ${n}`).join(", ")}` } },
-        })),
-      });
-      const failed = res.responses.filter(r => r.status >= 300);
-      sent += chunk.length - failed.length;
-      if (failed.length) throw new Error(failed[0].body?.error?.message || "certains articles n'ont pas été ajoutés");
-      status.textContent = `Envoi… ${sent}/${items.length}`;
-    }
-    status.textContent = `✅ ${sent} article(s) ajoutés à « ${state.settings.todoListName} ».`;
-    toast("Liste envoyée dans To Do");
-  } catch (e) {
-    status.textContent = "❌ " + e.message;
-  }
+  try { await navigator.clipboard.writeText(text); toast("Liste copiée"); } catch { prompt("Copiez la liste :", text); }
 }
 
 // ---------- Démarrage ----------
 (async () => {
-  await msHandleRedirect();
   setTab(currentTab);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
