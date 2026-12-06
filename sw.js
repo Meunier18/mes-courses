@@ -1,5 +1,5 @@
 // Cache simple : l'appli s'ouvre même hors connexion. Les appels Gemini/Microsoft passent toujours par le réseau.
-const CACHE = "mes-courses-v1";
+const CACHE = "mes-courses-v2";
 const FILES = ["./", "index.html", "style.css", "logic.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-180.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

@@ -356,7 +356,7 @@ function renderSettings() {
     persist();
     const st = $view.querySelector("#st-gstatus");
     st.textContent = "Test en cours…";
-    try { const m = await pickModel(true); st.textContent = `✅ Clé valide. Modèle utilisé : ${m}`; render(); }
+    try { const m = await pickModel(true); st.textContent = `✅ Clé valide. Modèle utilisé : ${m[0]}`; render(); }
     catch (e) { st.textContent = "❌ " + e.message; }
   });
   $view.querySelector("#st-export").addEventListener("click", () => {
@@ -384,9 +384,11 @@ function renderSettings() {
 // ---------- Gemini ----------
 const GEMINI = "https://generativelanguage.googleapis.com";
 
-async function pickModel(force = false) {
+// Modèles testés comme rapides et fiables ; les autres servent de secours.
+const PREFERRED_MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+
+async function listModels() {
   const s = state.settings;
-  if (s.geminiModel && !force) return s.geminiModel;
   const res = await fetch(`${GEMINI}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": s.geminiKey } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error?.message || `Erreur ${res.status}`);
@@ -395,12 +397,21 @@ async function pickModel(force = false) {
     .map(m => m.name.replace(/^models\//, ""))
     .filter(n => /^gemini-[\d.]+-flash(-lite)?$/.test(n));
   if (!ok.length) throw new Error("Aucun modèle Gemini Flash disponible pour cette clé.");
-  // Préfère le Flash (non lite) le plus récent.
+  const rank = n => { const i = PREFERRED_MODELS.indexOf(n); return i < 0 ? 99 : i; };
   const ver = n => parseFloat(n.match(/gemini-([\d.]+)/)[1]);
-  ok.sort((a, b) => (a.includes("lite") - b.includes("lite")) || ver(b) - ver(a));
-  // Garde le modèle saisi s'il existe, sinon prend le meilleur disponible.
-  if (!ok.includes(s.geminiModel)) { s.geminiModel = ok[0]; save(); }
-  return s.geminiModel;
+  ok.sort((a, b) => rank(a) - rank(b) || (a.includes("lite") - b.includes("lite")) || ver(b) - ver(a));
+  return ok;
+}
+
+// Modèle principal (mémorisé) + modèles de secours.
+async function pickModel(force = false) {
+  const s = state.settings;
+  if (!force && s.geminiModel && s.geminiFallbacks) return [s.geminiModel, ...s.geminiFallbacks];
+  const ok = await listModels();
+  if (force || !s.geminiFallbacks || !ok.includes(s.geminiModel)) s.geminiModel = ok[0];
+  s.geminiFallbacks = ok.filter(m => m !== s.geminiModel).slice(0, 3);
+  save();
+  return [s.geminiModel, ...s.geminiFallbacks];
 }
 
 function fileToBase64(file) {
@@ -468,7 +479,7 @@ Réponds uniquement avec un objet JSON de la forme :
 async function extractRecipe({ text, file, onStatus }) {
   const key = state.settings.geminiKey;
   onStatus("Préparation…");
-  const model = await pickModel();
+  const models = await pickModel();
   const parts = [];
   if (file) {
     const mime = file.type || "video/mp4";
@@ -480,20 +491,31 @@ async function extractRecipe({ text, file, onStatus }) {
     }
   }
   parts.push({ text: buildPrompt(text, !!file) });
-  onStatus("Extraction des ingrédients…");
-  const res = await fetch(`${GEMINI}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
-    }),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error?.message || `Erreur Gemini ${res.status}`);
-  const out = (body.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
-  if (!out) throw new Error("Réponse vide de Gemini.");
-  return L.parseModelJson(out);
+  let lastErr;
+  for (const model of models) {
+    onStatus(`Extraction des ingrédients… (${model})`);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), file ? 90000 : 40000);
+    try {
+      const res = await fetch(`${GEMINI}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST", signal: ctl.signal,
+        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts }],
+          generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error?.message || `Erreur Gemini ${res.status}`);
+      const out = (body.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+      if (!out) throw new Error("Réponse vide de Gemini.");
+      return L.parseModelJson(out);
+    } catch (e) {
+      lastErr = e.name === "AbortError" ? new Error(`${model} ne répond pas`) : e;
+      console.warn(model, lastErr.message);
+    } finally { clearTimeout(timer); }
+  }
+  throw lastErr;
 }
 
 // ---------- Partage ----------
